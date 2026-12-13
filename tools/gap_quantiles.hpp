@@ -74,6 +74,14 @@ class GapQuantiles {
         const int exp = kMinExponent + static_cast<int>(b/kPartsPerOctave);
         const int sub = static_cast<int>(b%kPartsPerOctave);
         const double lower = std::ldexp(1.0+static_cast<double>(sub)/kPartsPerOctave,exp-1);
+        // For an occupied bin narrower than the subnormal spacing, its
+        // lower boundary is the only representable value in the bin.
+        // Rounding the upper boundary could otherwise widen the reported
+        // relative interval beyond 1/64 (even though the bin is a singleton).
+        if (std::ldexp(1.0, exp-1) <
+            kPartsPerOctave * std::numeric_limits<double>::denorm_min()) {
+          return {lower, lower, lower, false};
+        }
         const double upper = std::min(std::numeric_limits<double>::max(),
             std::ldexp(1.0+static_cast<double>(sub+1)/kPartsPerOctave,exp-1));
         return {lower+(upper-lower)/2.0,lower,upper,false};
