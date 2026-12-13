@@ -19,6 +19,31 @@ The quantities it prints:
 
 `--gap-hist` adds log2 buckets of the cross-session gap, and
 `--per-request-out FILE` writes per-request counts for a time-series view.
+### Missing session labels
+
+The trace reader reserves session ID 0 for absent labels. The original
+`sigma_cross` and same/cross-session gap summaries retain their zero-ID
+grouping for backward compatibility. They are not observed session statistics
+when a reuse has a missing endpoint.
+
+The additional integer counts `session_reuse_known_same`,
+`session_reuse_known_cross`, and `session_reuse_unknown` partition all reuse
+accesses. The fields `sigma_cross_lower_fraction` and
+`sigma_cross_upper_fraction` report exact rational endpoints:
+
+- lower = known cross / total reuse;
+- upper = (known cross + unknown) / total reuse.
+
+Every completion of the missing session labels lies in this interval; the
+bounds need not be tight when several reuse edges share the same missing
+session label. With no reuse, both fractions are `undefined`. With all
+sessions missing and at least one reuse, the interval is [0, 1], not evidence
+that reuse is entirely within sessions. With all reuse endpoints labeled,
+the bounds coincide with the original cross-session share before rounding.
+The interval is a deterministic partial-identification bound, not a
+statistical confidence interval. It needs three additional counters and
+does not alter cache-policy simulation.
+
 ### Streaming memory and quantile accuracy
 
 The previous implementation retained every reuse gap in large vectors and
