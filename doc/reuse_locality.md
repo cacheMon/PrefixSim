@@ -60,6 +60,30 @@ prefix IDs use vectors; sparse raw hash IDs use a map, avoiding allocation
 based on the numeric magnitude of a hash. The production-scale example
 will still require substantial memory for its distinct-block table.
 
+### Optional shared last-access records
+
+`--shared-state` (prefix IDs only) shares each request's session, user and
+timestamp between all blocks last accessed by that request. Blocks store a
+slot index; a reference count and free list reclaim slots when their last
+block is updated. One extra reference pins the current request, preserving
+duplicate-block and empty-request semantics. On a 64-bit build the payload
+uses 8 bytes per dense block slot plus 32 bytes per metadata slot, versus 25
+bytes per dense block slot in the default representation. At most one slot
+per distinct seen block plus the current request is needed; allocated
+capacity may be larger due to vector growth. This is lossless, not a
+probabilistic sketch. Output remains unchanged.
+
+The representation is opt-in because a workload with one distinct block
+per request can use more memory, and small working sets can be slower.
+A local standalone C++17 comparison matched 3,959,075 accesses across 120
+generated panels, plus one million single-block requests using two slots.
+Three synthetic wide-request workloads reduced allocated state-vector
+capacity by 66.95–67.47%; this is not a whole-process RSS or real trace
+benchmark. ASan/UBSan passed the small panel. Exact CLI source was also
+compiled and compared with a deterministic reader test double on 124
+generated traces (122 valid, 2 malformed); native JSONL/LCP integration
+remains to be checked by CI. No default behavior or cache policy changes.
+
 Requested requests are ordered by completion time, so the first accessor of a
 block is the accessor that registered it, exactly as the simulator replays it.
 

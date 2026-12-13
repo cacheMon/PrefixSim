@@ -23,6 +23,15 @@ def run(exe, p, *args, succeed=True):
     r=subprocess.run(cmd,check=False,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     if succeed != (r.returncode==0):
         raise AssertionError(f'{cmd} returned {r.returncode}: {r.stderr}\n{r.stdout}')
+    if '--block-id' in args and args[args.index('--block-id')+1]=='prefix':
+        tab = pathlib.Path(args[args.index('--per-request-out')+1]) if '--per-request-out' in args else None
+        before = tab.read_bytes() if tab and tab.exists() else None
+        shared=subprocess.run([*cmd,'--shared-state'],check=False,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        if (r.returncode,r.stdout,r.stderr) != (shared.returncode,shared.stdout,shared.stderr):
+            raise AssertionError('shared-state CLI differs from dense state')
+        after = tab.read_bytes() if tab and tab.exists() else None
+        if before != after:
+            raise AssertionError('shared-state per-request TSV differs from dense state')
     return read_metrics(r.stdout),r
 
 
@@ -63,6 +72,10 @@ def main():
             check_equal(data['reuse_cross_user'],'2')
             check_equal(data['gap_hist_le_4s'],'1')
             check_equal(data['gap_hist_le_8s'],'1')
+
+        # Compare exact TSV as well as summary output in both prefix representations.
+        run(exe,p,'--block-id','prefix','--gap-hist','--per-request-out',
+            str(pathlib.Path(root)/'shared.tsv'))
 
         # An absent session is unknown, not a shared real session.
         p=pathlib.Path(root)/'missing-session.jsonl'

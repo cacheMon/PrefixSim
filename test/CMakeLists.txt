@@ -29,3 +29,8 @@ endif()
 add_executable(testSessionReuseBounds test_session_reuse_bounds.cpp)
 prefixsim_target_options(testSessionReuseBounds)
 add_test(NAME testSessionReuseBounds COMMAND testSessionReuseBounds)
+
+# Shared request records: exact last-access state and bounded slot reuse.
+add_executable(testSharedLastAccess test_shared_last_access.cpp)
+prefixsim_target_options(testSharedLastAccess)
+add_test(NAME testSharedLastAccess COMMAND testSharedLastAccess)
