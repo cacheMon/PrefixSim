@@ -26,6 +26,7 @@
 #include <limits>
 #include <vector>
 #include "gap_quantiles.hpp"
+#include "session_reuse_bounds.hpp"
 
 #include "trace.hpp"
 
@@ -105,6 +106,7 @@ int main(int argc, char **argv) {
   double cross_gap_sum = 0.0;
   bool users_present = false;
   prefixsim::GapQuantiles cross_gaps, same_gaps;
+  prefixsim::SessionReuseBounds session_bounds;
 
   FILE *tab = nullptr;
   if (!a.per_request_out.empty()) {
@@ -157,6 +159,7 @@ int main(int argc, char **argv) {
         prior_time = &state.time;
       }
       accesses += 1;
+      if (*was_seen) session_bounds.add(*prior_session, r.session);
       if (!*was_seen) {
         *was_seen = 1;
         distinct += 1;
@@ -217,6 +220,25 @@ int main(int argc, char **argv) {
   printf("reuse_cross_session=%.0f reuse_cross_session_share=%.4f\n",
          cross_sess, reuse > 0 ? cross_sess / reuse : 0.0);
   printf("sigma_cross=%.4f\n", sigma_cross);
+  // Preserve the legacy zero-ID grouping above. These exact counts expose
+  // the uncertainty caused by absent session IDs instead of imputing them.
+  printf("session_reuse_known_same=%llu\n",
+         (unsigned long long)session_bounds.known_same);
+  printf("session_reuse_known_cross=%llu\n",
+         (unsigned long long)session_bounds.known_cross);
+  printf("session_reuse_unknown=%llu\n",
+         (unsigned long long)session_bounds.unknown);
+  if (session_bounds.total() > 0) {
+    printf("sigma_cross_lower_fraction=%llu/%llu\n",
+           (unsigned long long)session_bounds.lower_numerator(),
+           (unsigned long long)session_bounds.total());
+    printf("sigma_cross_upper_fraction=%llu/%llu\n",
+           (unsigned long long)session_bounds.upper_numerator(),
+           (unsigned long long)session_bounds.total());
+  } else {
+    printf("sigma_cross_lower_fraction=undefined\n");
+    printf("sigma_cross_upper_fraction=undefined\n");
+  }
   printf("cross_session_gap_mean_s=%.1f\n",
          cross_sess > 0 ? cross_gap_sum / cross_sess : 0.0);
   printf("cross_session_gap_p50_s=%.1f\n", cross50.value);
