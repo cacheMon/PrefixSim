@@ -64,6 +64,33 @@ def main():
             check_equal(data['gap_hist_le_4s'],'1')
             check_equal(data['gap_hist_le_8s'],'1')
 
+        # An absent session is unknown, not a shared real session.
+        p=pathlib.Path(root)/'missing-session.jsonl'
+        emit(p,[
+            {'timestamp':0.0,'session_id':'A','hash_ids':[ids[0]]},
+            {'timestamp':1.0,'session_id':'B','hash_ids':[ids[0]]},
+            {'timestamp':2.0,'hash_ids':[ids[0]]},
+            {'timestamp':3.0,'hash_ids':[ids[0]]},
+            {'timestamp':4.0,'session_id':'B','hash_ids':[ids[0]]},
+            {'timestamp':5.0,'session_id':'B','hash_ids':[ids[0]]},
+        ])
+        for mode in ('raw','prefix'):
+            data,_=run(exe,p,'--block-id',mode)
+            check_equal(data['session_reuse_known_same'],'1')
+            check_equal(data['session_reuse_known_cross'],'1')
+            check_equal(data['session_reuse_unknown'],'3')
+            check_equal(data['sigma_cross_lower_fraction'],'1/5')
+            check_equal(data['sigma_cross_upper_fraction'],'4/5')
+        emit(p,[{'timestamp':0.0,'hash_ids':[ids[0]]},
+                {'timestamp':1.0,'hash_ids':[ids[0]]}])
+        data,_=run(exe,p,'--block-id','raw')
+        check_equal(data['sigma_cross_lower_fraction'],'0/1')
+        check_equal(data['sigma_cross_upper_fraction'],'1/1')
+        emit(p,[{'timestamp':0.0,'hash_ids':[ids[0]]}])
+        data,_=run(exe,p,'--block-id','raw')
+        check_equal(data['sigma_cross_lower_fraction'],'undefined')
+        check_equal(data['sigma_cross_upper_fraction'],'undefined')
+
         p=pathlib.Path(root)/'long.jsonl'
         # Reproduce 6,200 true cross-session gaps with bounded histogram data.
         emit(p,({'timestamp':float(i),'session_id':('A' if i%2 else 'B'),
