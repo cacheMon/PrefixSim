@@ -225,9 +225,15 @@ int main(int argc, char **argv) {
   printf("gap_quantile_method=%s\n",
          cross50.exact && cross90.exact && same50.exact
              ? "exact" : "bounded_linear_octave_64");
-  printf("cross_gap_p50_interval_s=%.8g,%.8g\n",cross50.lower,cross50.upper);
-  printf("cross_gap_p90_interval_s=%.8g,%.8g\n",cross90.lower,cross90.upper);
-  printf("same_gap_p50_interval_s=%.8g,%.8g\n",same50.lower,same50.upper);
+  // Interval endpoints are certificates, not display-only estimates. Keep
+  // enough significant digits for an exact binary64 round trip.
+  constexpr int interval_digits = std::numeric_limits<double>::max_digits10;
+  printf("cross_gap_p50_interval_s=%.*g,%.*g\n",
+         interval_digits, cross50.lower, interval_digits, cross50.upper);
+  printf("cross_gap_p90_interval_s=%.*g,%.*g\n",
+         interval_digits, cross90.lower, interval_digits, cross90.upper);
+  printf("same_gap_p50_interval_s=%.*g,%.*g\n",
+         interval_digits, same50.lower, interval_digits, same50.upper);
   printf("reuse_cross_user=%.0f reuse_cross_user_share=%.4f\n", cross_user,
          accesses > 0 ? cross_user / accesses : 0.0);
 
