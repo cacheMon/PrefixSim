@@ -81,6 +81,21 @@ def main():
         data,_=run(exe,p,'--block-id','raw','--gap-hist')
         check_equal(data['gap_hist_le_1s'],'1')
 
+        # Exact enclosures must survive CLI serialization, not just the
+        # in-memory estimator. Eight significant digits exclude this gap.
+        p=pathlib.Path(root)/'precise.jsonl'
+        gap=1.234567891234
+        emit(p,[{'timestamp':0.0,'session_id':'A','hash_ids':[ids[0]]},
+                {'timestamp':gap,'session_id':'B','hash_ids':[ids[0]]}])
+        for mode in ('raw','prefix'):
+            data,_=run(exe,p,'--block-id',mode)
+            for key in ('cross_gap_p50_interval_s','cross_gap_p90_interval_s'):
+                check_equal(tuple(map(float,data[key].split(','))), (gap,gap))
+        emit(p,[{'timestamp':0.0,'session_id':'A','hash_ids':[ids[0]]},
+                {'timestamp':gap,'session_id':'A','hash_ids':[ids[0]]}])
+        data,_=run(exe,p,'--block-id','raw')
+        check_equal(tuple(map(float,data['same_gap_p50_interval_s'].split(','))), (gap,gap))
+
         p=pathlib.Path(root)/'nonmonotone.jsonl'
         emit(p,[{'timestamp':3.0,'session_id':'A','hash_ids':[ids[0]]},
                 {'timestamp':2.0,'session_id':'B','hash_ids':[ids[0]]}])
