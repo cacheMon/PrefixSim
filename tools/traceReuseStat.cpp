@@ -12,7 +12,7 @@
 //
 // Usage:
 //   traceReuseStat <trace> [--block-id prefix|raw] [--format lcp|qwen-jsonl]
-//                            [--gap-hist] [--per-request-out FILE]
+//                            [--gap-hist] [--per-request-out FILE] [--shared-state]
 //
 // Output is stable key=value lines so runs can be diffed across traces.
 
@@ -27,6 +27,7 @@
 #include <vector>
 #include "gap_quantiles.hpp"
 #include "session_reuse_bounds.hpp"
+#include "shared_last_access.hpp"
 
 #include "trace.hpp"
 
@@ -38,13 +39,14 @@ struct Args {
   bool have_format = false;
   prefixsim::TraceFormat format = prefixsim::TraceFormat::kLcp;
   bool gap_hist = false;
+  bool shared_state = false;
   std::string per_request_out;
 };
 
 void usage(const char *argv0) {
   fprintf(stderr,
           "usage: %s <trace> [--block-id prefix|raw] [--format lcp|qwen-jsonl]\n"
-          "          [--gap-hist] [--per-request-out FILE]\n",
+          "          [--gap-hist] [--per-request-out FILE] [--shared-state]\n",
           argv0);
 }
 
@@ -75,6 +77,8 @@ int main(int argc, char **argv) {
         return 2;
       }
       a.have_format = true;
+    } else if (!strcmp(argv[i], "--shared-state")) {
+      a.shared_state = true;
     } else if (!strcmp(argv[i], "--gap-hist")) {
       a.gap_hist = true;
     } else if (!strcmp(argv[i], "--per-request-out") && i + 1 < argc) {
@@ -83,6 +87,11 @@ int main(int argc, char **argv) {
       usage(argv[0]);
       return 2;
     }
+  }
+
+  if (a.shared_state && a.block_id != prefixsim::BlockIdMode::kPrefix) {
+    fprintf(stderr, "--shared-state requires --block-id prefix\n");
+    return 2;
   }
 
   std::string error;
@@ -100,6 +109,7 @@ int main(int argc, char **argv) {
   std::vector<double> last_time(1, 0.0);
   std::vector<uint8_t> seen(1, 0);
   std::unordered_map<obj_id_t, RawState> raw_state;
+  prefixsim::SharedLastAccess shared_state;
 
   int64_t n_req = 0, distinct = 0;
   double accesses = 0, first = 0, same_sess = 0, cross_sess = 0, cross_user = 0;
@@ -127,7 +137,15 @@ int main(int argc, char **argv) {
     if (a.block_id == prefixsim::BlockIdMode::kPrefix) {
       obj_id_t largest = 0;
       for (obj_id_t id : r.blocks) largest = std::max(largest, id);
-      if ((size_t)largest >= last_session.size()) {
+      if (a.shared_state) {
+        if (largest > (std::numeric_limits<size_t>::max()-2)/2) {
+          fprintf(stderr, "prefix-id allocation would overflow size_t\n");
+          if (tab) fclose(tab);
+          return 1;
+        }
+        shared_state.ensure_block(static_cast<size_t>(largest));
+        shared_state.begin_request({r.session, r.user, r.timestamp});
+      } else if ((size_t)largest >= last_session.size()) {
         if ((size_t)largest > (std::numeric_limits<size_t>::max()-2)/2) {
           fprintf(stderr, "prefix-id allocation would overflow size_t\n");
           if (tab) fclose(tab);
@@ -146,7 +164,18 @@ int main(int argc, char **argv) {
       uint8_t *was_seen;
       uint64_t *prior_session, *prior_user;
       double *prior_time;
-      if (a.block_id == prefixsim::BlockIdMode::kPrefix) {
+      RawState shared_previous;
+      if (a.shared_state) {
+        // touch() updates the shared table and returns a copy of the old record.
+        // The existing metric logic may modify this local copy without changing it.
+        const auto old = shared_state.touch(static_cast<size_t>(id));
+        shared_previous = {old.record.session, old.record.user, old.record.time,
+                           static_cast<uint8_t>(old.seen)};
+        was_seen = &shared_previous.seen;
+        prior_session = &shared_previous.session;
+        prior_user = &shared_previous.user;
+        prior_time = &shared_previous.time;
+      } else if (a.block_id == prefixsim::BlockIdMode::kPrefix) {
         was_seen = &seen[id];
         prior_session = &last_session[id];
         prior_user = &last_user[id];
@@ -190,6 +219,7 @@ int main(int argc, char **argv) {
       *prior_user = r.user;
       *prior_time = r.timestamp;
     }
+    if (a.shared_state) shared_state.end_request();
     if (tab) {
       const double nb = (double)r.blocks.size();
       fprintf(tab, "%lld\t%.0f\t%llu\t%llu\t%.0f\t%.0f\t%.0f\t%.0f\t%.4f\n",
