@@ -24,3 +24,8 @@ if(Python3_Interpreter_FOUND)
                 ${CMAKE_CURRENT_SOURCE_DIR}/test_trace_reuse_stat_cli.py
                 $<TARGET_FILE:traceReuseStat>)
 endif()
+
+# Missing session labels: exact conservative reuse bounds.
+add_executable(testSessionReuseBounds test_session_reuse_bounds.cpp)
+prefixsim_target_options(testSessionReuseBounds)
+add_test(NAME testSessionReuseBounds COMMAND testSessionReuseBounds)
