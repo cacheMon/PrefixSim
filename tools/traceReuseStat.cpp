@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <string>
 #include <unordered_map>
@@ -319,7 +320,21 @@ int main(int argc, char** argv) {
         return 1;
       }
       const size_t required = static_cast<size_t>(largest) + 1;
-      if (required > dense_state.size()) dense_state.resize(required);
+      if (required > dense_state.max_size()) {
+        std::fprintf(stderr, "prefix-id state exceeds vector max_size\n");
+        if (per_request) std::fclose(per_request);
+        return 1;
+      }
+      if (required > dense_state.size()) {
+        try {
+          dense_state.resize(required);
+        } catch (const std::exception& exception) {
+          std::fprintf(stderr, "cannot allocate prefix-id state: %s\n",
+                       exception.what());
+          if (per_request) std::fclose(per_request);
+          return 1;
+        }
+      }
     }
 
     uint64_t request_first = 0;
@@ -447,7 +462,7 @@ int main(int argc, char** argv) {
     std::printf("sigma_cross=n/a\n");
   }
   std::printf("session_labels_complete=%s\n",
-              session_labels_complete ? "true" : "false");
+              reuse == 0 ? "n/a" : session_labels_complete ? "true" : "false");
 
   std::printf("reuse_cross_user=%llu\n",
               static_cast<unsigned long long>(cross_user));
@@ -460,7 +475,7 @@ int main(int argc, char** argv) {
     std::printf("reuse_cross_user_share=n/a\n");
   }
   std::printf("user_labels_complete=%s\n",
-              user_labels_complete ? "true" : "false");
+              reuse == 0 ? "n/a" : user_labels_complete ? "true" : "false");
 
   if (cross_session > 0) {
     std::printf("cross_session_gap_mean_s=%.17Lg\n",
