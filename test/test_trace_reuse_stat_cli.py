@@ -124,6 +124,19 @@ def main():
         check_equal(data["reuse_session_unknown"], "3")
         check_equal(data["sigma_cross"], "n/a")
 
+        # No reuses means there is no session/user denominator to report.
+        no_reuse = root / "no-reuse.jsonl"
+        emit(no_reuse, [
+            {"timestamp": 0.0, "session_id": "A", "user_id": "u1",
+             "hash_ids": [ids[0]]},
+        ])
+        data, _ = run(exe, no_reuse, "--block-id", "raw")
+        check_equal(data["reuse"], "0")
+        check_equal(data["sigma_cross"], "n/a")
+        check_equal(data["session_labels_complete"], "n/a")
+        check_equal(data["reuse_cross_user_share"], "n/a")
+        check_equal(data["user_labels_complete"], "n/a")
+
         # A misspelled block-ID mode must fail instead of silently choosing prefix mode.
         _, result = run(exe, trace, "--block-id", "prefx", succeed=False)
         if "unknown block-id mode" not in result.stderr:
